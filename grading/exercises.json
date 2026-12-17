@@ -1,0 +1,218 @@
+{
+  "_readme": "Every gradable exercise. Add one with the dashboard (Add exercise) or by hand: see README 'Adding a topic or exercise'. Paths are relative to this repo (tests, solution) or to the starter repo (project, dir).",
+  "tracks": [
+    {
+      "id": "angular",
+      "title": "Angular"
+    },
+    {
+      "id": "typescript",
+      "title": "TypeScript"
+    },
+    {
+      "id": "javascript",
+      "title": "JavaScript"
+    },
+    {
+      "id": "csharp",
+      "title": "C#"
+    }
+  ],
+  "exercises": [
+    {
+      "id": "t13-ex1",
+      "title": "C# trade model",
+      "day": 13,
+      "track": "csharp",
+      "runner": "dotnet",
+      "dir": "csharp/T13-Ex1",
+      "dotnet": {
+        "project": "TradeBook/TradeBook.csproj",
+        "build": "TradeConsole/TradeConsole.csproj"
+      },
+      "tests": [
+        "exercises/t13-ex1/tests/T13Ex1Tests.cs"
+      ],
+      "solution": "exercises/t13-ex1/solution",
+      "checks": [
+        "build"
+      ],
+      "minPass": "all",
+      "branches": [
+        "ex/T13-ex1"
+      ]
+    },
+    {
+      "id": "t16-ex1",
+      "title": "TS models & signals",
+      "day": 16,
+      "track": "angular",
+      "runner": "angular",
+      "project": "starter",
+      "tests": [
+        "grading/day16/t16-ex1.spec.ts",
+        "grading/day16/expected.json"
+      ],
+      "stretch": [
+        "grading/day16/t16-ex1-stretch.spec.ts"
+      ],
+      "solution": "day16/t16-ex1",
+      "checks": [
+        "build",
+        "noAny"
+      ],
+      "minPass": "all",
+      "branches": [
+        "ex/T16-ex1"
+      ]
+    },
+    {
+      "id": "t16-ex2",
+      "title": "Find the bug",
+      "day": 16,
+      "track": "angular",
+      "runner": "angular",
+      "project": "bug-pack",
+      "tests": [
+        "grading/day16/t16-ex2.spec.ts"
+      ],
+      "solution": "day16/t16-ex2",
+      "checks": [
+        "build",
+        "noAny"
+      ],
+      "minPass": 8,
+      "branches": [
+        "ex/T16-ex2"
+      ]
+    },
+    {
+      "id": "t16-ex3",
+      "title": "Mega case: UI shell",
+      "day": 16,
+      "track": "angular",
+      "runner": "angular",
+      "project": "starter",
+      "tests": [
+        "grading/day16/t16-ex3.spec.ts"
+      ],
+      "solution": "day16/t16-ex3",
+      "dependsOn": [
+        "t16-ex1"
+      ],
+      "checks": [
+        "build",
+        "noAny",
+        "lazyChunk",
+        "sharedModels"
+      ],
+      "minPass": "all",
+      "branches": [
+        "ex/T16-ex3",
+        "ex/T16-ex5"
+      ]
+    },
+    {
+      "id": "ts-p7",
+      "title": "Hedge lots (P7)",
+      "day": 16,
+      "track": "typescript",
+      "runner": "vitest",
+      "dir": "practice/typescript/hedge",
+      "tests": [
+        "exercises/ts-p7/tests/ts-p7.spec.ts"
+      ],
+      "solution": "exercises/ts-p7/solution",
+      "checks": [
+        "typecheck",
+        "noAny"
+      ],
+      "minPass": "all",
+      "branches": [
+        "ex/TS-p7"
+      ]
+    },
+    {
+      "id": "t17-ex1",
+      "title": "Forms, RxJS, HTTP",
+      "day": 17,
+      "track": "angular",
+      "runner": "angular",
+      "project": "capture",
+      "tests": [
+        "grading/day17/t17-ex1.spec.ts"
+      ],
+      "solution": "day17/t17-ex1",
+      "checks": [
+        "build",
+        "noAny"
+      ],
+      "minPass": "all",
+      "branches": [
+        "ex/T17-ex1"
+      ]
+    },
+    {
+      "id": "t17-ex2",
+      "title": "Duplicate trades",
+      "day": 17,
+      "track": "angular",
+      "runner": "angular",
+      "project": "blotter-dup",
+      "tests": [
+        "grading/day17/t17-ex2.spec.ts",
+        "grading/day17/t17-ex2.helpers.ts"
+      ],
+      "twist": [
+        "grading/day17/t17-ex2-twist.spec.ts"
+      ],
+      "solution": "day17/t17-ex2",
+      "checks": [
+        "build",
+        "noAny"
+      ],
+      "minPass": "all",
+      "branches": [
+        "ex/T17-ex2"
+      ]
+    },
+    {
+      "id": "t17-ex3",
+      "title": "Mega case: capture & blotter",
+      "day": 17,
+      "track": "angular",
+      "runner": "angular",
+      "project": "capture",
+      "tests": [
+        "grading/day17/t17-ex3.spec.ts"
+      ],
+      "solution": "day17/t17-ex3",
+      "checks": [
+        "build",
+        "noAny"
+      ],
+      "minPass": "all",
+      "branches": [
+        "ex/T17-ex3",
+        "ex/T17-ex5"
+      ]
+    },
+    {
+      "id": "js-p8",
+      "title": "Boil-off variance (P8)",
+      "day": 17,
+      "track": "javascript",
+      "runner": "vitest",
+      "dir": "practice/javascript/boiloff",
+      "tests": [
+        "exercises/js-p8/tests/js-p8.spec.js"
+      ],
+      "solution": "exercises/js-p8/solution",
+      "checks": [],
+      "minPass": "all",
+      "branches": [
+        "ex/JS-p8"
+      ]
+    }
+  ]
+}

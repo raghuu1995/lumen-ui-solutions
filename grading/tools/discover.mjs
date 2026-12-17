@@ -4,7 +4,10 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
+import { branchMap, exercise } from '../registry.mjs';
+
 const cfg = JSON.parse(readFileSync(new URL('../targets.json', import.meta.url), 'utf8'));
+const branches = branchMap();
 const { READ_TOKEN = '', STATUS_TOKEN = '', ONLY_REPO = '', ONLY_BRANCH = '', EXERCISE = '', FORCE = '' } = process.env;
 const repos = ONLY_REPO ? [ONLY_REPO] : cfg.repos;
 const released = new Set(cfg.releasedTwists ?? []);
@@ -33,11 +36,12 @@ for (const repo of repos) {
     const [sha, ref] = line.split('\t');
     const branch = ref.replace('refs/heads/', '');
     if (ONLY_BRANCH && branch !== ONLY_BRANCH) continue;
-    const exercise = (ONLY_BRANCH && EXERCISE) || cfg.branches[branch];
-    if (!exercise) continue;
-    const ctx = context(exercise);
+    const id = (ONLY_BRANCH && EXERCISE) || branches[branch];
+    const ex = id && exercise(id);
+    if (!ex) continue;
+    const ctx = context(id);
     if (await alreadyGraded(repo, sha, ctx)) continue;
-    matrix.push({ repo, branch, sha, exercise, context: ctx });
+    matrix.push({ repo, branch, sha, exercise: id, runner: ex.runner, context: ctx });
   }
 }
 console.log(`matrix=${JSON.stringify(matrix)}`);

@@ -1,30 +1,26 @@
 // LUMEN trainer dashboard. Run from the lumen-ui-solutions folder:  npm run dashboard  → http://localhost:4400
-// Grades any GitHub repo + branch with grading/run.sh, keeps the results, and compares a submission with our solution.
-// Needs: git, Node 20+, bash (on Windows it uses Git Bash from "C:\Program Files\Git\bin\bash.exe").
+// Grades any GitHub repo + branch, or an uploaded zip, for any exercise in grading/exercises.json (Angular, TypeScript,
+// JavaScript, C#, ...), keeps the results, compares a submission with our solution, and lets trainers add exercises.
+// Needs: git and Node 20+; .NET 8 SDK only for C# exercises.
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, lstatSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, lstatSync } from 'node:fs';
+import { readZip, pickRequired } from './unzip.mjs';
+import { ROOT, RUNNERS, branchMap, exercise, registry, requiredFiles, targets } from '../grading/registry.mjs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = join(ROOT, 'dashboard', '.data');
 const WORK = join(DATA, 'work');
 const RESULTS = join(DATA, 'results');
 const CACHE = join(DATA, 'node_modules_cache');
+const UPLOADS = join(DATA, 'uploads');
 const PORT = Number(process.env.PORT ?? 4400);
-for (const d of [WORK, RESULTS, CACHE]) mkdirSync(d, { recursive: true });
+for (const d of [WORK, RESULTS, CACHE, UPLOADS]) mkdirSync(d, { recursive: true });
 
-const EXERCISES = ['t16-ex1', 't16-ex2', 't16-ex3', 't17-ex1', 't17-ex2', 't17-ex3'];
-const TITLES = {
-  't16-ex1': 'D16 · TS models & signals', 't16-ex2': 'D16 · Find the bug', 't16-ex3': 'D16 · Mega case: UI shell',
-  't17-ex1': 'D17 · Forms, RxJS, HTTP', 't17-ex2': 'D17 · Duplicate trades', 't17-ex3': 'D17 · Mega case: capture & blotter',
-};
-const targets = () => JSON.parse(readFileSync(join(ROOT, 'grading', 'targets.json'), 'utf8'));
-const BASH = process.platform === 'win32'
-  ? ['C:\\Program Files\\Git\\bin\\bash.exe', 'C:\\Program Files (x86)\\Git\\bin\\bash.exe'].find(existsSync) ?? 'bash'
-  : 'bash';
+const isExercise = (id) => Boolean(id && exercise(id));
+const label = (e) => `${e.day ? `D${e.day} · ` : ''}${e.title}`;
 
 const slug = (repo, branch) => `${repo}@${branch}`.replace(/[^A-Za-z0-9._-]+/g, '_');
 const keyOf = (repo, branch, exercise) => `${slug(repo, branch)}__${exercise}`;
@@ -35,11 +31,11 @@ const queue = [];
 const jobs = new Map();
 let running = false;
 
-function enqueue(repo, branch, exercise) {
+function enqueue(repo, branch, exercise, extra = {}) {
   const key = keyOf(repo, branch, exercise);
   const existing = [...jobs.values()].find((j) => j.key === key && (j.state === 'queued' || j.state === 'running'));
   if (existing) return existing;
-  const job = { id: String(Date.now()) + Math.random().toString(36).slice(2, 6), key, repo, branch, exercise, state: 'queued', log: [], queuedAt: new Date().toISOString() };
+  const job = { id: String(Date.now()) + Math.random().toString(36).slice(2, 6), key, repo, branch, exercise, ...extra, state: 'queued', log: [], queuedAt: new Date().toISOString() };
   jobs.set(job.id, job);
   queue.push(job);
   pump();
@@ -94,6 +90,28 @@ async function installDeps(dir, job) {
 }
 const isBrokenLink = (p) => { try { return lstatSync(p).isSymbolicLink(); } catch { return false; } };
 
+// A zip submission is graded on a clean copy of the starter with only the required files taken from the zip.
+async function prepareUpload(job) {
+  const t = targets();
+  const base = await checkout({ ...job, repo: t.starterRepo ?? 'raghuu1995/lumen-ui', branch: t.starterBranch ?? 'main' });
+  if (!base) throw new Error('Could not fetch the starter repo to grade the zip on');
+  const dir = join(UPLOADS, job.uploadId);
+  rmSync(dir, { recursive: true, force: true });
+  cpSync(base, dir, { recursive: true, filter: (src) => !/[\\/](\.git|node_modules)([\\/]|$)/.test(src.slice(base.length)) });
+  let used = 0;
+  for (const f of job.zipFiles) {
+    if (!f.from) continue;
+    const data = readFileSync(join(UPLOADS, `${job.uploadId}.zipfiles`, f.path));
+    mkdirSync(dirname(join(dir, f.path)), { recursive: true });
+    writeFileSync(join(dir, f.path), data);
+    used++;
+  }
+  job.log.push(`Using ${used} of ${job.zipFiles.length} required files from ${job.branch.replace('zip:', '')}`);
+  job.sha = 'zip';
+  job.workDir = dir;
+  return dir;
+}
+
 async function pump() {
   if (running || queue.length === 0) return;
   running = true;
@@ -101,29 +119,28 @@ async function pump() {
   job.state = 'running';
   job.startedAt = new Date().toISOString();
   try {
-    const dir = await checkout(job);
+    const dir = job.upload ? await prepareUpload(job) : await checkout(job);
     if (!dir) throw new Error(`Could not fetch ${job.repo} branch ${job.branch}. Check the name, or sign in to GitHub with git for a private repo.`);
-    job.sha = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    if (!(await installDeps(dir, job))) throw new Error('npm ci failed');
+    if (!job.upload) job.sha = execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    if (exercise(job.exercise)?.runner !== 'dotnet' && !(await installDeps(dir, job))) throw new Error('npm ci failed');
     const out = join(DATA, 'tmp', job.key);
     rmSync(out, { recursive: true, force: true });
     mkdirSync(out, { recursive: true });
     job.log.push(`Grading ${job.exercise}`);
-    const runSh = join(ROOT, 'grading', 'run.sh').split(sep).join('/');
-    const code = await run(BASH, [runSh, job.exercise, dir.split(sep).join('/'), out.split(sep).join('/')], { cwd: ROOT }, job);
+    const code = await run(process.execPath, [join(ROOT, 'grading', 'run.mjs'), job.exercise, dir, out], { cwd: ROOT }, job);
     saveResult(job, dir, out, code === 0);
     job.state = 'done';
   } catch (e) {
     job.state = 'error';
     job.error = String(e.message ?? e);
-    writeFileSync(join(RESULTS, `${job.key}.json`), JSON.stringify({ ...pick(job), passed: false, error: job.error, gradedAt: new Date().toISOString() }, null, 2));
+    writeFileSync(join(RESULTS, `${job.key}.json`), JSON.stringify({ ...pick(job), passed: false, error: job.error, zipFiles: job.zipFiles, gradedAt: new Date().toISOString() }, null, 2));
   } finally {
     job.finishedAt = new Date().toISOString();
     running = false;
     pump();
   }
 }
-const pick = ({ key, repo, branch, exercise, sha }) => ({ key, repo, branch, exercise, sha });
+const pick = ({ key, repo, branch, exercise, sha, workDir, zipFiles }) => ({ key, repo, branch, exercise, sha, workDir, zipFiles });
 
 function saveResult(job, dir, out, passed) {
   const md = readIf(join(out, `${job.exercise}.md`));
@@ -144,18 +161,20 @@ function saveResult(job, dir, out, passed) {
 function tidy(msg) {
   const [first, ...rest] = msg.split('\n');
   const own = rest
-    .filter((l) => /\/projects\//.test(l) && !/node_modules|__grading__/.test(l))
-    .map((l) => '    at ' + l.slice(l.indexOf('projects/')).replace(/\)$/, ''));
+    .filter((l) => /\/(projects|practice|csharp)\//.test(l) && !/node_modules|__grading__/.test(l))
+    .map((l) => '    at ' + l.slice(l.search(/(projects|practice|csharp)\//)).replace(/\)$/, ''));
   return [first, ...own.slice(0, 2)].join('\n');
 }
 const readIf = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
 
 // ---------- side-by-side: every file our solution touches, theirs vs ours ----------
-function diffFiles(repo, branch, exercise) {
-  const day = `day${exercise.slice(1, 3)}`;
-  const solRoot = join(ROOT, day, exercise);
-  const theirs = join(WORK, slug(repo, branch));
-  if (!existsSync(solRoot)) return { error: `No reference solution folder ${day}/${exercise}` };
+function diffFiles(repo, branch, exerciseId) {
+  const ex = exercise(exerciseId);
+  const solRoot = ex?.solution ? join(ROOT, ex.solution) : '';
+  const r = readdirSync(RESULTS).map((f) => JSON.parse(readFileSync(join(RESULTS, f), 'utf8')))
+    .find((x) => x.repo === repo && x.branch === branch && x.exercise === exerciseId && x.workDir);
+  const theirs = r?.workDir ?? join(WORK, slug(repo, branch));
+  if (!solRoot || !existsSync(solRoot)) return { error: `No reference solution for ${exerciseId}` };
   if (!existsSync(theirs)) return { error: 'Grade this branch first, so the dashboard has a copy of it.' };
   const files = [];
   const walk = (d) => {
@@ -175,13 +194,14 @@ function diffFiles(repo, branch, exercise) {
 // ---------- discovery: branches in the pair repos that map to an exercise ----------
 function discover() {
   const t = targets();
+  const map = branchMap();
   const found = [];
   for (const repo of t.repos) {
     try {
       const out = execFileSync('git', ['ls-remote', '--heads', `https://github.com/${repo}.git`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 });
       for (const line of out.trim().split('\n').filter(Boolean)) {
         const branch = line.split('\t')[1].replace('refs/heads/', '');
-        if (t.branches[branch]) found.push({ repo, branch, exercise: t.branches[branch] });
+        if (map[branch]) found.push({ repo, branch, exercise: map[branch] });
       }
     } catch { found.push({ repo, error: 'not reachable' }); }
   }
@@ -191,14 +211,72 @@ function discover() {
 function state() {
   const results = readdirSync(RESULTS).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(RESULTS, f), 'utf8')));
   const t = targets();
+  const reg = registry();
   return {
-    exercises: EXERCISES.map((id) => ({ id, title: TITLES[id] })),
-    repos: [...new Set([...t.repos, ...results.map((r) => r.repo)])],
-    branches: t.branches,
+    tracks: reg.tracks,
+    exercises: reg.exercises.map((e) => ({ id: e.id, title: label(e), track: e.track, runner: e.runner, day: e.day, branches: e.branches ?? [] })),
+    repos: [...new Set([...t.repos, ...results.map((r) => r.repo), ...[...jobs.values()].map((j) => j.repo)])],
+    branches: branchMap(),
     releasedTwists: t.releasedTwists ?? [],
     results: results.map(({ logs, report, ...r }) => r),
     jobs: [...jobs.values()].slice(-40).map(({ log, ...j }) => ({ ...j, lastLog: log.slice(-3) })),
   };
+}
+
+// ---------- add an exercise: hidden tests + reference solution from a zip, entry in exercises.json ----------
+// The zip holds two folders: tests/ (hidden test files) and solution/ (our solution, laid out as in the starter repo).
+async function addExercise(req, url, res) {
+  let meta;
+  try { meta = JSON.parse(url.searchParams.get('meta') ?? '{}'); } catch { return json(res, 400, { error: 'Bad form data' }); }
+  const id = String(meta.id ?? '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(id)) return json(res, 400, { error: 'Exercise ID: lower-case letters, digits and dashes, e.g. ts-p9 or t18-ex1' });
+  if (!RUNNERS.includes(meta.runner)) return json(res, 400, { error: `Runner must be one of ${RUNNERS.join(', ')}` });
+  const reg = registry();
+  if (reg.exercises.some((e) => e.id === id) && url.searchParams.get('overwrite') !== '1') return json(res, 409, { error: `${id} already exists. Tick "Replace" to overwrite it.` });
+  const where = meta.runner === 'angular' ? String(meta.project ?? '').trim() : String(meta.dir ?? '').trim().replace(/^\/+|\/+$/g, '');
+  if (!where || where.includes('..')) return json(res, 400, { error: meta.runner === 'angular' ? 'Angular project name is required (e.g. capture)' : 'Folder in the starter repo is required (e.g. practice/typescript/hedge)' });
+  if (meta.runner === 'dotnet' && !meta.dotnetProject) return json(res, 400, { error: 'C#: the project the tests reference is required (e.g. TradeBook/TradeBook.csproj)' });
+
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  let entries;
+  try { entries = readZip(Buffer.concat(chunks)); } catch (e) { return json(res, 400, { error: String(e.message ?? e) }); }
+  const split = (p) => {
+    const parts = p.split('/');
+    const i = parts.findIndex((x) => x === 'tests' || x === 'solution');
+    return i < 0 ? null : { kind: parts[i], rel: parts.slice(i + 1).join('/') };
+  };
+  const files = entries.map((e) => ({ ...split(e.path), data: e.data })).filter((f) => f.kind && f.rel && f.data && !f.rel.includes('..'));
+  const tests = files.filter((f) => f.kind === 'tests');
+  if (!tests.length) return json(res, 400, { error: 'The zip needs a tests/ folder with at least one test file' });
+
+  const base = join(ROOT, 'exercises', id);
+  rmSync(base, { recursive: true, force: true });
+  for (const f of files) {
+    const target = join(base, f.kind, f.rel);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, f.data);
+  }
+  const hasSolution = files.some((f) => f.kind === 'solution');
+  const track = String(meta.track ?? '').trim().toLowerCase().replace(/[^a-z0-9#+-]+/g, '-') || 'general';
+  if (!reg.tracks.some((t) => t.id === track)) reg.tracks.push({ id: track, title: String(meta.trackTitle || meta.track || track).trim() });
+  const entry = {
+    id,
+    title: String(meta.title || id).trim(),
+    ...(Number(meta.day) ? { day: Number(meta.day) } : {}),
+    track,
+    runner: meta.runner,
+    ...(meta.runner === 'angular' ? { project: where } : { dir: where }),
+    ...(meta.runner === 'dotnet' ? { dotnet: { project: meta.dotnetProject, ...(meta.dotnetBuild ? { build: meta.dotnetBuild } : {}) } } : {}),
+    tests: tests.map((f) => `exercises/${id}/tests/${f.rel}`),
+    ...(hasSolution ? { solution: `exercises/${id}/solution` } : {}),
+    checks: Array.isArray(meta.checks) ? meta.checks : [],
+    minPass: meta.minPass && meta.minPass !== 'all' ? Number(meta.minPass) : 'all',
+    branches: String(meta.branches ?? '').split(',').map((b) => b.trim()).filter(Boolean),
+  };
+  reg.exercises = [...reg.exercises.filter((e) => e.id !== id), entry];
+  writeFileSync(join(ROOT, 'grading', 'exercises.json'), JSON.stringify(reg, null, 2) + '\n');
+  return json(res, 200, { entry, testFiles: tests.length, solutionFiles: files.length - tests.length });
 }
 
 // ---------- http ----------
@@ -227,8 +305,31 @@ createServer(async (req, res) => {
     if (url.pathname === '/api/grade' && req.method === 'POST') {
       const b = await body(req);
       const repo = normRepo(b.repo ?? '');
-      if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !b.branch || !EXERCISES.includes(b.exercise)) return json(res, 400, { error: 'Need repo (owner/name), branch and a known exercise' });
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !b.branch || !isExercise(b.exercise)) return json(res, 400, { error: 'Need repo (owner/name), branch and a known exercise' });
       return json(res, 200, enqueue(repo, b.branch.trim(), b.exercise));
+    }
+    if (url.pathname === '/api/upload' && req.method === 'POST') {
+      const exId = url.searchParams.get('exercise') ?? '';
+      const name = (url.searchParams.get('name') || 'submission').trim().replace(/[^\w .-]+/g, '-').slice(0, 60);
+      const filename = (url.searchParams.get('filename') || 'upload.zip').replace(/[^\w .-]+/g, '-').slice(0, 80);
+      if (!isExercise(exId)) return json(res, 400, { error: 'Pick an exercise' });
+      const chunks = [];
+      let size = 0;
+      for await (const c of req) { size += c.length; if (size > 200 * 1024 * 1024) return json(res, 413, { error: 'Zip is larger than 200 MB: leave out node_modules' }); chunks.push(c); }
+      let entries;
+      try { entries = readZip(Buffer.concat(chunks)); } catch (e) { return json(res, 400, { error: String(e.message ?? e) }); }
+      const picked = pickRequired(entries, requiredFiles(exId));
+      const uploadId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const store = join(UPLOADS, `${uploadId}.zipfiles`);
+      for (const f of picked) if (f.data) { mkdirSync(dirname(join(store, f.path)), { recursive: true }); writeFileSync(join(store, f.path), f.data); }
+      const zipFiles = picked.map(({ path, from }) => ({ path, from }));
+      const ignored = entries.length - picked.filter((f) => f.from).length;
+      const job = enqueue(`upload/${name}`, `zip:${filename}`, exId, { upload: true, uploadId, zipFiles });
+      return json(res, 200, { ...job, found: zipFiles.filter((f) => f.from).length, required: zipFiles.length, ignored });
+    }
+    if (url.pathname === '/api/exercises' && req.method === 'POST') return addExercise(req, url, res);
+    if (url.pathname === '/api/required' && req.method === 'GET') {
+      return json(res, 200, { files: requiredFiles(url.searchParams.get('exercise') ?? '') });
     }
     if (url.pathname === '/api/grade-all' && req.method === 'POST') {
       const found = discover();

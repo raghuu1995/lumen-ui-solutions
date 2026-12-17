@@ -1,5 +1,5 @@
 {
-  "_note": "One repo per LUMEN pair, each made from the raghuu1995/lumen-ui template. Edit the list before Day 12.",
+  "_note": "Pair repos to grade, the starter repo zips are graded on, and released twists. Branch \u2192 exercise mapping lives in exercises.json.",
   "repos": [
     "raghuu1995/lumen-ui-pair-a",
     "raghuu1995/lumen-ui-pair-b",
@@ -8,16 +8,8 @@
     "raghuu1995/lumen-ui-pair-e",
     "raghuu1995/lumen-ui-pair-f"
   ],
-  "branches": {
-    "ex/T16-ex1": "t16-ex1",
-    "ex/T16-ex2": "t16-ex2",
-    "ex/T16-ex3": "t16-ex3",
-    "ex/T16-ex5": "t16-ex3",
-    "ex/T17-ex1": "t17-ex1",
-    "ex/T17-ex2": "t17-ex2",
-    "ex/T17-ex3": "t17-ex3",
-    "ex/T17-ex5": "t17-ex3"
-  },
   "releasedTwists": [],
-  "_twists": "Add 't17-ex2' to releasedTwists (and push) when you announce the Day 17 twist; from then on step 5 is graded."
+  "_twists": "Add 't17-ex2' to releasedTwists (and push) when you announce the Day 17 twist; from then on step 5 is graded.",
+  "starterRepo": "raghuu1995/lumen-ui",
+  "starterBranch": "main"
 }

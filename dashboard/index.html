@@ -66,6 +66,16 @@
   .empty { color: var(--muted); padding: 24px; text-align: center; }
   .note { font-size: 12px; color: var(--muted); }
   .twist { font-size: 12px; margin-left: auto; color: #fff; opacity: .85; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chips button { background: #fff; color: var(--accent); border-color: var(--line); padding: 5px 12px; border-radius: 999px; font-size: 13px; }
+  .chips button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .grid th small { display: block; font-weight: 400; color: #8a96a0; }
+  details.add summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+  .add .adhoc { margin-top: 12px; }
+  .checksel { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink); }
+  .checksel label { display: flex; flex-direction: row; gap: 5px; align-items: center; color: var(--ink); font-size: 13px; }
+  .checksel input { min-width: 0; }
+  .runner-only { display: none; } .runner-only.show { display: grid; }
 </style>
 </head>
 <body>
@@ -87,7 +97,19 @@
       <button type="submit">Grade</button>
       <button type="button" class="ghost" id="gradeAll">Grade all pair branches</button>
     </form>
-    <p class="note">Any public repo works; for a private one, sign in to GitHub with git on this machine first. The branch name fills in the exercise when it matches <code>grading/targets.json</code>.</p>
+    <p class="note">Any public repo works; for a private one, sign in to GitHub with git on this machine first. The branch name fills in the exercise when it matches one in <code>grading/exercises.json</code>.</p>
+  </section>
+
+  <section class="card" id="zipCard">
+    <h2>Grade a zip</h2>
+    <form class="adhoc" id="zipForm">
+      <label>Pair or trainee name<input name="name" required placeholder="Pair A" /></label>
+      <label>Exercise<select name="exercise" id="zipExercise"></select></label>
+      <label>Zip of their work<input name="file" type="file" accept=".zip,application/zip" required /></label>
+      <button type="submit">Upload and grade</button>
+    </form>
+    <p class="note" id="zipNote">Only the files this exercise needs are taken from the zip; everything else (node_modules, other projects) is ignored. They are placed on a clean copy of the starter and graded with the hidden tests.</p>
+    <details class="note"><summary>Files taken from the zip for this exercise</summary><ul id="zipRequired"></ul></details>
   </section>
 
   <section class="card" id="jobsCard" hidden>
@@ -97,7 +119,35 @@
 
   <section class="card">
     <h2>Pairs × exercises</h2>
+    <div class="chips" id="tracks"></div>
     <div id="grid"></div>
+  </section>
+
+  <section class="card" id="addCard">
+    <details class="add">
+      <summary>Add a topic or exercise</summary>
+      <p class="note">Add any exercise: Angular, plain TypeScript or JavaScript (Vitest), or C# (.NET). Upload a zip with two folders:
+        <code>tests/</code> (the hidden tests) and <code>solution/</code> (our solution, laid out as in the starter repo, e.g. <code>solution/practice/typescript/hedge/hedge.ts</code>).
+        The starter files trainees work on go in the starter repo (lumen-ui). Afterwards commit and push this repo, so the GitHub workflow and other trainers get the exercise. See the README for test templates per runner.</p>
+      <form class="adhoc" id="addForm">
+        <label>Exercise ID<input name="id" required placeholder="ts-p9" pattern="[a-z0-9][a-z0-9-]{1,40}" /></label>
+        <label>Title<input name="title" required placeholder="Price curve interpolation" /></label>
+        <label>Day<input name="day" type="number" min="1" max="99" placeholder="18" style="min-width:80px" /></label>
+        <label>Track (pick or type a new one)<input name="track" list="trackList" required placeholder="typescript" /><datalist id="trackList"></datalist></label>
+        <label>Runner<select name="runner" id="runnerSel"><option value="vitest">Vitest · TypeScript / JavaScript</option><option value="angular">Angular (ng test)</option><option value="dotnet">.NET · C#</option></select></label>
+        <label class="runner-only" data-runner="angular">Angular project<input name="project" placeholder="capture" /></label>
+        <label class="runner-only" data-runner="vitest dotnet">Folder in starter repo<input name="dir" placeholder="practice/typescript/curve" /></label>
+        <label class="runner-only" data-runner="dotnet">Project the tests use<input name="dotnetProject" placeholder="TradeBook/TradeBook.csproj" /></label>
+        <label class="runner-only" data-runner="dotnet">Project to build (optional)<input name="dotnetBuild" placeholder="TradeConsole/TradeConsole.csproj" /></label>
+        <label>Branch names (comma-separated)<input name="branches" placeholder="ex/TS-p9" /></label>
+        <label>Tests to pass<input name="minPass" placeholder="all" style="min-width:90px" /></label>
+        <div class="checksel" id="checkSel"></div>
+        <label>Zip with tests/ and solution/<input name="file" type="file" accept=".zip" required /></label>
+        <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="overwrite" style="min-width:0" /> Replace if it exists</label>
+        <button type="submit">Add exercise</button>
+      </form>
+      <p class="note" id="addNote"></p>
+    </details>
   </section>
 
   <section class="card" id="detail" hidden></section>
@@ -107,6 +157,8 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 let S = null;
+let lastSig = '';
+let track = 'all';
 let selected = null; // { repo, exercise }
 let tab = 'tests';
 
@@ -132,8 +184,16 @@ async function refresh() {
   renderJobs();
   renderGrid();
   $('#twist').textContent = S.releasedTwists.length ? `Twists released: ${S.releasedTwists.join(', ')}` : 'No twists released yet';
-  if (!$('#exercise').options.length) {
-    $('#exercise').innerHTML = S.exercises.map((e) => `<option value="${e.id}">${e.id} · ${esc(e.title)}</option>`).join('');
+  const sig = S.exercises.map((e) => e.id).join();
+  if (sig !== lastSig) {
+    lastSig = sig;
+    const opts = (S.tracks || []).map((t) => {
+      const list = S.exercises.filter((e) => e.track === t.id);
+      return list.length ? `<optgroup label="${esc(t.title)}">${list.map((e) => `<option value="${e.id}">${esc(e.title)} (${e.id})</option>`).join('')}</optgroup>` : '';
+    }).join('');
+    for (const sel of ['#exercise', '#zipExercise']) { const el = $(sel); if (!el) continue; const v = el.value; el.innerHTML = opts; if (v) el.value = v; }
+    if ($('#trackList')) $('#trackList').innerHTML = (S.tracks || []).map((t) => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('');
+    showRequired();
   }
 }
 
@@ -153,10 +213,23 @@ function counts(r) {
   return `${core.filter((t) => t.ok).length}/${core.length}`;
 }
 
+function columns() {
+  return S.exercises.filter((e) => track === 'all' || e.track === track);
+}
+function renderTracks() {
+  const counts = Object.fromEntries((S.tracks || []).map((t) => [t.id, S.exercises.filter((e) => e.track === t.id).length]));
+  $('#tracks').innerHTML = [`<button data-t="all" class="${track === 'all' ? 'on' : ''}">All · ${S.exercises.length}</button>`,
+    ...(S.tracks || []).filter((t) => counts[t.id]).map((t) => `<button data-t="${esc(t.id)}" class="${track === t.id ? 'on' : ''}">${esc(t.title)} · ${counts[t.id]}</button>`)].join('');
+  document.querySelectorAll('#tracks button').forEach((b) => (b.onclick = () => { track = b.dataset.t; renderTracks(); renderGrid(); }));
+}
+
 function renderGrid() {
+  if ($('#tracks')) renderTracks();
   if (!S.repos.length) { $('#grid').innerHTML = '<div class="empty">No pair repos yet. Add them to grading/targets.json, or grade any branch above.</div>'; return; }
-  const head = `<tr><th>Repo</th>${S.exercises.map((e) => `<th>${esc(e.title)}</th>`).join('')}</tr>`;
-  const rows = S.repos.map((repo) => `<tr><td class="repo">${esc(repo)}</td>${S.exercises.map((e) => {
+  const cols = columns();
+  const trackTitle = (id) => (S.tracks || []).find((t) => t.id === id)?.title ?? id;
+  const head = `<tr><th>Repo</th>${cols.map((e) => `<th>${esc(e.title)}<small>${esc(trackTitle(e.track))} · ${esc(e.id)}</small></th>`).join('')}</tr>`;
+  const rows = S.repos.map((repo) => `<tr><td class="repo">${esc(repo)}</td>${cols.map((e) => {
     const job = activeJob(repo, e.id);
     const r = latest(repo, e.id);
     const sel = selected && selected.repo === repo && selected.exercise === e.id ? ' sel' : '';
@@ -209,6 +282,7 @@ async function renderDetail() {
         <button class="ghost" id="rerun" style="margin-left:8px">Grade again</button></div>
     </div>
     ${full.error ? `<p class="tests"><pre>${esc(full.error)}</pre></p>` : ''}
+    ${full.zipFiles ? `<details class="note" ${full.zipFiles.some((z) => !z.from) ? 'open' : ''}><summary>Files taken from the zip: ${full.zipFiles.filter((z) => z.from).length} of ${full.zipFiles.length}</summary><ul class="checks">${full.zipFiles.map((z) => `<li><span class="badge ${z.from ? 'pass' : 'fail'}">${z.from ? '✓' : 'missing'}</span> <code>${esc(z.path)}</code>${z.from && z.from !== z.path ? ` <span class="note">from ${esc(z.from)}</span>` : ''}</li>`).join('')}</ul></details>` : ''}
     <ul class="checks">${(full.checks || []).map((c) => `<li><span class="badge ${c.ok ? 'pass' : 'fail'}">${c.ok ? '✓' : '✗'}</span> ${esc(c.name)} <span class="note">${esc(c.detail)}</span></li>`).join('')}</ul>
     <div class="tabs">
       <button data-tab="tests" class="${tab === 'tests' ? 'on' : ''}">Steps and tests</button>
@@ -283,11 +357,64 @@ function renderFile(f) {
   return `<div class="file"><h4>${esc(f.path)} ${changed ? '' : '<span class="badge pass">same as ours</span>'}</h4><div class="sbs">${html}</div></div>`;
 }
 
+async function showRequired() {
+  if (SNAP || !$('#zipRequired')) return;
+  const r = await api(`/api/required?exercise=${$('#zipExercise').value}`).catch(() => ({ files: [] }));
+  $('#zipRequired').innerHTML = r.files.map((f) => `<li><code>${esc(f)}</code></li>`).join('');
+}
+
 async function grade(repo, branch, exercise) {
   try { await api('/api/grade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, branch, exercise }) }); }
   catch (e) { alert(e.message); }
   refresh();
 }
+
+const CHECKS = { angular: ['build', 'noAny', 'lazyChunk', 'sharedModels'], vitest: ['typecheck', 'noAny'], dotnet: ['build'] };
+function syncRunner() {
+  const r = $('#runnerSel').value;
+  document.querySelectorAll('.runner-only').forEach((el) => el.classList.toggle('show', el.dataset.runner.split(' ').includes(r)));
+  $('#checkSel').innerHTML = 'Checks: ' + CHECKS[r].map((c) => `<label><input type="checkbox" name="check" value="${c}" ${c !== 'lazyChunk' && c !== 'sharedModels' ? 'checked' : ''} /> ${c}</label>`).join('');
+}
+if ($('#runnerSel')) { $('#runnerSel').addEventListener('change', syncRunner); syncRunner(); }
+$('#addForm')?.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const meta = Object.fromEntries(['id', 'title', 'day', 'track', 'runner', 'project', 'dir', 'dotnetProject', 'dotnetBuild', 'branches', 'minPass'].map((k) => [k, String(f.get(k) ?? '').trim()]));
+  meta.checks = f.getAll('check');
+  const q = new URLSearchParams({ meta: JSON.stringify(meta), ...(f.get('overwrite') ? { overwrite: '1' } : {}) });
+  $('#addNote').textContent = 'Adding…';
+  try {
+    const r = await api(`/api/exercises?${q}`, { method: 'POST', body: f.get('file') });
+    $('#addNote').textContent = `Added ${r.entry.id} (${r.testFiles} test files, ${r.solutionFiles} solution files). Commit and push lumen-ui-solutions to share it. Try it with "Grade a zip" or "Grade a branch".`;
+    ev.target.reset(); syncRunner();
+    lastSig = '';
+    refresh();
+  } catch (e) { $('#addNote').textContent = e.message; }
+});
+
+$('#zipExercise')?.addEventListener('change', showRequired);
+$('#zipForm')?.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const file = f.get('file');
+  const exercise = f.get('exercise');
+  const name = String(f.get('name')).trim();
+  const btn = ev.target.querySelector('button');
+  btn.disabled = true;
+  $('#zipNote').textContent = `Uploading ${file.name}…`;
+  try {
+    const q = new URLSearchParams({ exercise, name, filename: file.name });
+    const r = await api(`/api/upload?${q}`, { method: 'POST', body: file });
+    $('#zipNote').textContent = `${file.name}: found ${r.found} of ${r.required} required files, ignored ${r.ignored} other files. Grading…`;
+    selected = { repo: r.repo, exercise };
+    ev.target.reset();
+    $('#zipExercise').value = exercise;
+  } catch (e) {
+    $('#zipNote').textContent = e.message;
+  }
+  btn.disabled = false;
+  refresh();
+});
 
 $('#adhoc').addEventListener('submit', (ev) => {
   ev.preventDefault();
@@ -318,6 +445,8 @@ setInterval(async () => {
   if (doneKey !== lastDone) { lastDone = doneKey; if (selected) renderDetail(); }
 }, 3000);
 if (SNAP) {
+  document.querySelector('#zipCard')?.remove();
+  document.querySelector('#addCard')?.remove();
   document.querySelector('#adhoc').closest('section').innerHTML = `<h2>Read-only snapshot</h2><p class="note">${esc(SNAP.note)}</p>`;
   document.querySelector('.sub').textContent = 'Snapshot: real grading results baked into this page. Click any cell.';
 }

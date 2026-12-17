@@ -17,7 +17,7 @@ on:
         description: "Only this branch, e.g. ex/T16-ex1. Empty = all exercise branches"
         required: false
       exercise:
-        description: "Grade the branch as this exercise (t16-ex1 ... t17-ex3). Needed when the branch name is not in targets.json"
+        description: "Grade the branch as this exercise (an id from grading/exercises.json). Needed when the branch name is not listed there"
         required: false
       force:
         description: "Grade again even if the commit already has a result"
@@ -74,7 +74,12 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: target/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        if: matrix.runner == 'dotnet'
+        with:
+          dotnet-version: 8.0.x
       - name: Install trainee dependencies
+        if: matrix.runner != 'dotnet'
         working-directory: target
         run: npm ci --ignore-scripts
       - name: Grade
@@ -83,7 +88,7 @@ jobs:
           RELEASE_TWIST: ""
         run: |
           set +e
-          solutions/grading/run.sh "${{ matrix.exercise }}" target results
+          node solutions/grading/run.mjs "${{ matrix.exercise }}" target results
           echo "exit=$?" >> "$GITHUB_OUTPUT"
           cat "results/${{ matrix.exercise }}.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Save result
