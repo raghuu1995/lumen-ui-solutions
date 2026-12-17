@@ -1,6 +1,6 @@
 # lumen-ui-solutions · TRAINERS ONLY
 
-Keep this repo **private**. It holds the reference solutions and the hidden grading tests for the Technology Core exercises that run on `cmart-tech-exercises/lumen-ui`.
+Keep this repo **private**. It holds the reference solutions and the hidden grading tests for the Technology Core exercises that run on `raghuu1995/lumen-ui`.
 
 ## What is here
 
@@ -16,7 +16,7 @@ Keep this repo **private**. It holds the reference solutions and the hidden grad
 ## Run the grading locally
 
 ```bash
-git clone https://github.com/cmart-tech-exercises/lumen-ui.git && (cd lumen-ui && npm install)
+git clone https://github.com/raghuu1995/lumen-ui.git && (cd lumen-ui && npm install)
 grading/run.sh t16-ex2 ./lumen-ui            # untouched starter: FAIL, 0/10
 cp -r day16/t16-ex2/. lumen-ui/
 grading/run.sh t16-ex2 ./lumen-ui            # with the solution: PASS, 10/10
@@ -32,7 +32,7 @@ Dry run on 17 Dec 2026 (Angular 21.2, Node 22):
 
 ## Set up on GitHub
 
-1. Create the org `cmart-tech-exercises`. Push `lumen-ui` there as a **public template** repo, and this repo as **private**.
+1. `raghuu1995/lumen-ui` is public (tick Settings → Template repository); this repo is private. To move both to a CMART organisation later, use Settings → Transfer ownership and update `grading/targets.json`.
 2. Make one repo per pair from the template (`lumen-ui-pair-a` … `-f`) and list them in `grading/targets.json`.
 3. In this repo's Actions secrets, add:
    - `READ_TOKEN`: fine-grained token, **Contents: read** on the pair repos (only if they are private).
