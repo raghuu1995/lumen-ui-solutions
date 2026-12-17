@@ -1,0 +1,17 @@
+{
+  "_note": "One repo per LUMEN pair, each a copy of cmart-tech-exercises/lumen-ui. Edit the list before Day 12.",
+  "repos": [
+    "cmart-tech-exercises/lumen-ui-pair-a",
+    "cmart-tech-exercises/lumen-ui-pair-b",
+    "cmart-tech-exercises/lumen-ui-pair-c",
+    "cmart-tech-exercises/lumen-ui-pair-d",
+    "cmart-tech-exercises/lumen-ui-pair-e",
+    "cmart-tech-exercises/lumen-ui-pair-f"
+  ],
+  "branches": {
+    "ex/T16-ex1": "t16-ex1",
+    "ex/T16-ex2": "t16-ex2",
+    "ex/T16-ex3": "t16-ex3",
+    "ex/T16-ex5": "t16-ex3"
+  }
+}

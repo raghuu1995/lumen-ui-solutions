@@ -1,0 +1,14 @@
+<h2>Cargo {{ vesselName() }}</h2>
+<p class="selected">Selected trade: {{ selection.selectedId() ?? 'none' }}</p>
+<p class="days">Days at sea: {{ daysAtSea() ?? '–' }}</p>
+
+<!-- FIX B08: list the events when there are some -->
+@if (hasEvents()) {
+  <ul class="events">
+    @for (e of cargo()?.events ?? []; track e.at) {
+      <li>{{ e.type }} · {{ e.at }}</li>
+    }
+  </ul>
+} @else {
+  <p class="no-events">No events</p>
+}

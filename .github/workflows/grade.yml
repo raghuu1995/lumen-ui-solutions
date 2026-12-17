@@ -1,0 +1,104 @@
+# Grades trainee branches against the hidden tests in this (private) repo.
+# Runs here, not in the trainee repos, so trainees never see the tests or the tokens.
+#
+# Secrets (repo settings > Secrets and variables > Actions):
+#   READ_TOKEN    fine-grained token, read-only "Contents" on the pair repos (only needed if they are private)
+#   STATUS_TOKEN  fine-grained token, read/write "Commit statuses" on the pair repos (optional: posts a check on each branch)
+name: Grade exercises
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: "Only this pair repo (owner/name). Empty = all in grading/targets.json"
+        required: false
+      branch:
+        description: "Only this branch, e.g. ex/T16-ex1. Empty = all exercise branches"
+        required: false
+  schedule:
+    # Every 30 minutes, 09:00-18:30 IST (03:30-13:00 UTC), Monday to Friday
+    - cron: "*/30 3-13 * * 1-5"
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.find.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        env:
+          READ_TOKEN: ${{ secrets.READ_TOKEN }}
+          ONLY_REPO: ${{ inputs.repo }}
+          ONLY_BRANCH: ${{ inputs.branch }}
+        run: node grading/tools/discover.mjs >> "$GITHUB_OUTPUT"
+
+  grade:
+    needs: discover
+    if: needs.discover.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        include: ${{ fromJson(needs.discover.outputs.matrix) }}
+    name: ${{ matrix.repo }} · ${{ matrix.branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: solutions
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repo }}
+          ref: ${{ matrix.sha }}
+          path: target
+          token: ${{ secrets.READ_TOKEN || github.token }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: target/package-lock.json
+      - name: Install trainee dependencies
+        working-directory: target
+        run: npm ci --ignore-scripts
+      - name: Grade
+        id: grade
+        run: |
+          set +e
+          solutions/grading/run.sh "${{ matrix.exercise }}" target results
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          cat "results/${{ matrix.exercise }}.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Save result
+        if: always()
+        run: |
+          mkdir -p out
+          cp results/*.md out/ 2>/dev/null || true
+          jq -n --arg repo "${{ matrix.repo }}" --arg branch "${{ matrix.branch }}" --arg sha "${{ matrix.sha }}" \
+                --arg exercise "${{ matrix.exercise }}" --arg exit "${{ steps.grade.outputs.exit }}" \
+                '{repo:$repo, branch:$branch, sha:$sha, exercise:$exercise, passed:($exit=="0")}' > out/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-${{ strategy.job-index }}
+          path: out/
+          retention-days: 30
+
+  report:
+    needs: grade
+    if: always() && needs.grade.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+      - name: Post commit statuses and class summary
+        env:
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node grading/tools/report.mjs results >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,25 @@
+<h2>Blotter</h2>
+<!-- FIX B01: call the signal -->
+<p class="count">Trades: {{ tradeCount() }}</p>
+<button type="button" class="reverse" (click)="reverse()">Reverse order</button>
+
+<table>
+  <thead>
+    <tr><th>ID</th><th>Counterparty</th><th>Side</th><th class="num">Quantity</th><th>Note</th></tr>
+  </thead>
+  <tbody>
+    <!-- FIX B05: track by a stable identity, not the position -->
+    @for (t of visibleTrades(); track t.id) {
+      <tr [attr.data-id]="t.id" (click)="select(t.id)">
+        <td class="id">{{ t.id }}</td>
+        <td>{{ t.counterparty }}</td>
+        <td>{{ t.side }}</td>
+        <td class="num">{{ t.quantityMmbtu | mmbtu }}</td>
+        <td><input class="note" placeholder="Note" (click)="$event.stopPropagation()" /></td>
+      </tr>
+    }
+  </tbody>
+</table>
+
+<p class="total">Total: {{ totalQty() | mmbtu }}</p>
+<p class="price">Latest HH: {{ latestPrice() ?? '–' }}</p>

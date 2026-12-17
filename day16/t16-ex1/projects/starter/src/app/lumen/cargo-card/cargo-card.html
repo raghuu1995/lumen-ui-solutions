@@ -1,0 +1,12 @@
+@let s = snapshot();
+<section class="cargo-card">
+  <h3>{{ s.cargo.id }} · {{ s.cargo.vessel.name }}</h3>
+  <p>Status: {{ s.cargo.status }}</p>
+  <p class="laytime">Laytime remaining: {{ laytimeRemainingHours() }} h</p>
+  <p class="pnl">P&amp;L: {{ pnlPerBbl() | usdPerBbl }}</p>
+  <ul>
+    @for (e of s.events; track $index) {
+      <li [appHighlightLate]="e.at" [eta]="s.cargo.eta">{{ e.type }} · {{ e.at | date: 'd MMM HH:mm' : 'UTC' }}</li>
+    }
+  </ul>
+</section>
