@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LUMEN grading · trainer dashboard</title>
+<style>
+  :root {
+    --ink: #17222b; --muted: #5d6b76; --line: #dfe5ea; --bg: #f6f8fa; --card: #fff;
+    --pass: #1b7f45; --pass-bg: #e3f4ea; --fail: #b3261e; --fail-bg: #fbe7e5; --run: #8a5a00; --run-bg: #fff3d6;
+    --accent: #0b3d5c; --add: #e6f6ea; --del: #fdecea; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--accent); color: #fff; padding: 14px 24px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  header .sub { color: #b9d3e4; font-size: 12px; }
+  main { padding: 20px 24px; display: grid; gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 0 0 12px; }
+  form.adhoc { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; }
+  label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+  input, select { font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; min-width: 150px; background: #fff; color: var(--ink); }
+  input[name=repo] { min-width: 280px; }
+  button { font: inherit; padding: 7px 14px; border-radius: 7px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  button.ghost { background: #fff; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  table.grid { border-collapse: separate; border-spacing: 0; width: 100%; }
+  .grid th, .grid td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  .grid th { font-size: 12px; color: var(--muted); font-weight: 600; background: #fafbfc; }
+  .grid td.repo { font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+  .cell { display: block; width: 100%; text-align: left; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; background: transparent; color: inherit; }
+  .cell:hover { border-color: var(--line); background: #fafbfc; }
+  .cell.sel { border-color: var(--accent); }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pass { background: var(--pass-bg); color: var(--pass); }
+  .fail { background: var(--fail-bg); color: var(--fail); }
+  .run { background: var(--run-bg); color: var(--run); }
+  .none { color: #a5b0b8; }
+  .meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .jobs { display: grid; gap: 6px; }
+  .job { display: grid; grid-template-columns: 90px 1fr; gap: 10px; font-size: 12.5px; }
+  .job code { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: pre-wrap; word-break: break-all; }
+  .detail-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; flex-wrap: wrap; }
+  .detail-head h3 { margin: 0; font-size: 16px; }
+  .checks, .tests { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+  .tests li { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .tests li.ok { border-color: #cde9d7; }
+  .tests li.bad { border-color: #f1c7c3; background: #fffafa; }
+  .tests pre { margin: 6px 0 0; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; color: var(--fail); }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; margin-left: 6px; }
+  .tabs { display: flex; gap: 6px; margin-top: 14px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); padding: 8px 10px; }
+  .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
+  .file { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .file h4 { margin: 0; padding: 8px 12px; background: #fafbfc; font: 600 12.5px var(--mono); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; }
+  .sbs { font: 12px/1.5 var(--mono); }
+  .sbs .row { display: grid; grid-template-columns: 1fr 1fr; }
+  .sbs .row > .ln:first-child, .sbs .row > .col-head:first-child { border-right: 1px solid var(--line); }
+  .sbs .col-head { padding: 4px 10px; font: 600 11px system-ui; color: var(--muted); background: #fff; border-bottom: 1px solid var(--line); }
+  .sbs .ln { display: grid; grid-template-columns: 40px 1fr; min-height: 18px; }
+  .sbs .ln span:first-child { color: #9aa6af; text-align: right; padding-right: 8px; user-select: none; }
+  .sbs .ln span:last-child { white-space: pre-wrap; word-break: break-word; padding-right: 8px; }
+  .ln.del { background: var(--del); } .ln.add { background: var(--add); } .ln.gap { background: #f3f5f7; color: #8a96a0; }
+  .ln.gap span:last-child { font-style: italic; }
+  .empty { color: var(--muted); padding: 24px; text-align: center; }
+  .note { font-size: 12px; color: var(--muted); }
+  .twist { font-size: 12px; margin-left: auto; color: #fff; opacity: .85; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>LUMEN grading · trainer dashboard</h1>
+    <div class="sub">Runs our hidden tests and reference solutions against any branch. Local to this machine.</div>
+  </div>
+  <span class="twist" id="twist"></span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Grade a branch</h2>
+    <form class="adhoc" id="adhoc">
+      <label>GitHub repo (owner/name or URL)<input name="repo" required placeholder="raghuu1995/lumen-ui-pair-a" /></label>
+      <label>Branch<input name="branch" required placeholder="ex/T16-ex1" /></label>
+      <label>Exercise<select name="exercise" id="exercise"></select></label>
+      <button type="submit">Grade</button>
+      <button type="button" class="ghost" id="gradeAll">Grade all pair branches</button>
+    </form>
+    <p class="note">Any public repo works; for a private one, sign in to GitHub with git on this machine first. The branch name fills in the exercise when it matches <code>grading/targets.json</code>.</p>
+  </section>
+
+  <section class="card" id="jobsCard" hidden>
+    <h2>Queue</h2>
+    <div class="jobs" id="jobs"></div>
+  </section>
+
+  <section class="card">
+    <h2>Pairs × exercises</h2>
+    <div id="grid"></div>
+  </section>
+
+  <section class="card" id="detail" hidden></section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+let S = null;
+let selected = null; // { repo, exercise }
+let tab = 'tests';
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+async function refresh() {
+  try { S = await api('/api/state'); } catch { return; }
+  renderJobs();
+  renderGrid();
+  $('#twist').textContent = S.releasedTwists.length ? `Twists released: ${S.releasedTwists.join(', ')}` : 'No twists released yet';
+  if (!$('#exercise').options.length) {
+    $('#exercise').innerHTML = S.exercises.map((e) => `<option value="${e.id}">${e.id} · ${esc(e.title)}</option>`).join('');
+  }
+}
+
+function latest(repo, exercise) {
+  return S.results.filter((r) => r.repo === repo && r.exercise === exercise).sort((a, b) => b.gradedAt.localeCompare(a.gradedAt))[0];
+}
+function activeJob(repo, exercise) {
+  return S.jobs.find((j) => j.repo === repo && j.exercise === exercise && (j.state === 'queued' || j.state === 'running'));
+}
+const ago = (iso) => {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString();
+};
+
+function counts(r) {
+  const core = (r.tests || []).filter((t) => !t.stretch);
+  return `${core.filter((t) => t.ok).length}/${core.length}`;
+}
+
+function renderGrid() {
+  if (!S.repos.length) { $('#grid').innerHTML = '<div class="empty">No pair repos yet. Add them to grading/targets.json, or grade any branch above.</div>'; return; }
+  const head = `<tr><th>Repo</th>${S.exercises.map((e) => `<th>${esc(e.title)}</th>`).join('')}</tr>`;
+  const rows = S.repos.map((repo) => `<tr><td class="repo">${esc(repo)}</td>${S.exercises.map((e) => {
+    const job = activeJob(repo, e.id);
+    const r = latest(repo, e.id);
+    const sel = selected && selected.repo === repo && selected.exercise === e.id ? ' sel' : '';
+    let inner;
+    if (job) inner = `<span class="badge run">${job.state}</span><div class="meta">${esc(job.branch)}</div>`;
+    else if (!r) inner = '<span class="none">—</span>';
+    else if (r.error) inner = `<span class="badge fail">error</span><div class="meta">${esc(r.branch)} · ${ago(r.gradedAt)}</div>`;
+    else inner = `<span class="badge ${r.passed ? 'pass' : 'fail'}">${r.passed ? 'pass' : 'fail'} · ${counts(r)}</span><div class="meta">${esc(r.branch)} · ${ago(r.gradedAt)}</div>`;
+    return `<td><button class="cell${sel}" data-repo="${esc(repo)}" data-ex="${e.id}">${inner}</button></td>`;
+  }).join('')}</tr>`).join('');
+  $('#grid').innerHTML = `<table class="grid">${head}${rows}</table>`;
+  document.querySelectorAll('.cell').forEach((b) => b.addEventListener('click', () => select(b.dataset.repo, b.dataset.ex)));
+}
+
+function renderJobs() {
+  const live = S.jobs.filter((j) => j.state === 'queued' || j.state === 'running');
+  const recentErr = S.jobs.filter((j) => j.state === 'error').slice(-3);
+  const show = [...live, ...recentErr];
+  $('#jobsCard').hidden = show.length === 0;
+  $('#jobs').innerHTML = show.map((j) => `<div class="job"><span class="badge ${j.state === 'error' ? 'fail' : 'run'}">${j.state}</span>
+    <div><strong>${esc(j.repo)}</strong> · ${esc(j.branch)} · ${j.exercise}<br><code>${esc(j.error || (j.lastLog || []).join('\n'))}</code></div></div>`).join('');
+}
+
+async function select(repo, exercise, startTab = 'tests') {
+  selected = { repo, exercise };
+  tab = startTab;
+  history.replaceState(null, '', `#${repo}|${exercise}`);
+  renderGrid();
+  await renderDetail();
+  $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function renderDetail() {
+  const box = $('#detail');
+  if (!selected) { box.hidden = true; return; }
+  box.hidden = false;
+  const r = latest(selected.repo, selected.exercise);
+  const title = S.exercises.find((e) => e.id === selected.exercise).title;
+  if (!r) {
+    box.innerHTML = `<div class="detail-head"><h3>${esc(selected.repo)} · ${esc(title)}</h3></div>
+      <p class="note">Not graded yet. Use "Grade a branch" with this repo and the exercise's branch.</p>`;
+    return;
+  }
+  const full = await api(`/api/result?key=${encodeURIComponent(r.key)}`).catch(() => r);
+  box.innerHTML = `
+    <div class="detail-head">
+      <div><h3>${esc(full.repo)} · ${esc(title)}</h3>
+        <div class="meta">Branch ${esc(full.branch)} · commit ${esc((full.sha || '').slice(0, 7))} · graded ${ago(full.gradedAt)}</div></div>
+      <div><span class="badge ${full.passed ? 'pass' : 'fail'}" style="font-size:13px">${full.error ? 'error' : full.passed ? 'PASS' : 'FAIL'}</span>
+        <button class="ghost" id="rerun" style="margin-left:8px">Grade again</button></div>
+    </div>
+    ${full.error ? `<p class="tests"><pre>${esc(full.error)}</pre></p>` : ''}
+    <ul class="checks">${(full.checks || []).map((c) => `<li><span class="badge ${c.ok ? 'pass' : 'fail'}">${c.ok ? '✓' : '✗'}</span> ${esc(c.name)} <span class="note">${esc(c.detail)}</span></li>`).join('')}</ul>
+    <div class="tabs">
+      <button data-tab="tests" class="${tab === 'tests' ? 'on' : ''}">Steps and tests</button>
+      <button data-tab="diff" class="${tab === 'diff' ? 'on' : ''}">Their code vs our solution</button>
+      <button data-tab="logs" class="${tab === 'logs' ? 'on' : ''}">Logs</button>
+    </div>
+    <div id="tabBody"></div>`;
+  $('#rerun').onclick = () => grade(full.repo, full.branch, full.exercise);
+  box.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => { tab = b.dataset.tab; renderDetail(); }));
+  const body = $('#tabBody');
+  if (tab === 'tests') {
+    body.innerHTML = (full.tests || []).length
+      ? `<ul class="tests">${full.tests.map((t) => `<li class="${t.ok ? 'ok' : 'bad'}"><span class="badge ${t.ok ? 'pass' : 'fail'}">${t.ok ? '✓' : '✗'}</span> ${esc(t.title)}${t.stretch ? '<span class="tag">stretch</span>' : ''}${t.message ? `<pre>${esc(t.message)}</pre>` : ''}</li>`).join('')}</ul>`
+      : '<p class="note">The hidden tests did not run (usually a compile error). See Logs.</p>';
+  } else if (tab === 'logs') {
+    body.innerHTML = Object.entries(full.logs || {}).map(([k, v]) => `<div class="file"><h4>${esc(k)}</h4><pre style="margin:0;padding:10px;font:12px var(--mono);white-space:pre-wrap">${esc(v || '(empty)')}</pre></div>`).join('') || '<p class="note">No logs.</p>';
+  } else {
+    body.innerHTML = '<p class="note">Loading…</p>';
+    const d = await api(`/api/diff?repo=${encodeURIComponent(full.repo)}&branch=${encodeURIComponent(full.branch)}&exercise=${full.exercise}`).catch((e) => ({ error: e.message }));
+    if (d.error) { body.innerHTML = `<p class="note">${esc(d.error)}</p>`; return; }
+    body.innerHTML = `<p class="note">Every file our reference solution changes. Left: their branch. Right: our solution. Red = only theirs, green = only ours; unchanged stretches are folded.</p>` +
+      d.files.map((f) => renderFile(f)).join('');
+  }
+}
+
+// Line diff (LCS), then folded side-by-side rows.
+function diffLines(a, b) {
+  const n = a.length, m = b.length;
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const ops = [];
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { ops.push({ t: 'same', l: i, r: j }); i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) ops.push({ t: 'del', l: i++ });
+    else ops.push({ t: 'add', r: j++ });
+  }
+  while (i < n) ops.push({ t: 'del', l: i++ });
+  while (j < m) ops.push({ t: 'add', r: j++ });
+  return ops;
+}
+
+function renderFile(f) {
+  if (f.theirs === null) return `<div class="file"><h4>${esc(f.path)} <span class="badge fail">missing in their branch</span></h4></div>`;
+  const a = f.theirs.replace(/\r\n/g, '\n').split('\n'), b = f.ours.replace(/\r\n/g, '\n').split('\n');
+  const ops = diffLines(a, b);
+  const changed = ops.some((o) => o.t !== 'same');
+  // pair up runs of del/add so they sit side by side
+  const rows = [];
+  for (let k = 0; k < ops.length;) {
+    if (ops[k].t === 'same') { rows.push({ same: true, l: ops[k].l, r: ops[k].r }); k++; continue; }
+    const dels = [], adds = [];
+    while (k < ops.length && ops[k].t !== 'same') { (ops[k].t === 'del' ? dels : adds).push(ops[k]); k++; }
+    for (let x = 0; x < Math.max(dels.length, adds.length); x++) rows.push({ l: dels[x]?.l, r: adds[x]?.r });
+  }
+  const CONTEXT = 3;
+  const keep = rows.map((row, idx) => !row.same || rows.slice(Math.max(0, idx - CONTEXT), idx + CONTEXT + 1).some((x) => !x.same));
+  let html = '<div class="row"><div class="col-head">Their branch</div><div class="col-head">Our solution</div></div>';
+  for (let k = 0; k < rows.length; k++) {
+    if (!keep[k]) {
+      let e = k; while (e < rows.length && !keep[e]) e++;
+      const gap = `<div class="ln gap"><span></span><span>… ${e - k} unchanged lines</span></div>`;
+      html += `<div class="row">${gap}${gap}</div>`; k = e - 1; continue;
+    }
+    const row = rows[k];
+    const cls = row.same ? '' : (row.l !== undefined ? ' del' : '');
+    const clsR = row.same ? '' : (row.r !== undefined ? ' add' : '');
+    html += `<div class="row"><div class="ln${cls}"><span>${row.l !== undefined ? row.l + 1 : ''}</span><span>${row.l !== undefined ? esc(a[row.l]) : ''}</span></div>`
+      + `<div class="ln${clsR}"><span>${row.r !== undefined ? row.r + 1 : ''}</span><span>${row.r !== undefined ? esc(b[row.r]) : ''}</span></div></div>`;
+  }
+  return `<div class="file"><h4>${esc(f.path)} ${changed ? '' : '<span class="badge pass">same as ours</span>'}</h4><div class="sbs">${html}</div></div>`;
+}
+
+async function grade(repo, branch, exercise) {
+  try { await api('/api/grade', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, branch, exercise }) }); }
+  catch (e) { alert(e.message); }
+  refresh();
+}
+
+$('#adhoc').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const repo = String(f.get('repo')).trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '');
+  if (!S.repos.includes(repo)) S.repos.push(repo);
+  selected = { repo, exercise: f.get('exercise') };
+  grade(repo, String(f.get('branch')).trim(), f.get('exercise'));
+});
+$('input[name=branch]').addEventListener('input', (ev) => {
+  const ex = S && S.branches[ev.target.value.trim()];
+  if (ex) $('#exercise').value = ex;
+});
+$('#gradeAll').addEventListener('click', async (ev) => {
+  ev.target.disabled = true;
+  try {
+    const r = await api('/api/grade-all', { method: 'POST' });
+    if (r.unreachable.length) alert(`Queued ${r.queued}. Not reachable: ${r.unreachable.join(', ')}`);
+  } catch (e) { alert(e.message); }
+  ev.target.disabled = false;
+  refresh();
+});
+
+let lastDone = '';
+setInterval(async () => {
+  await refresh();
+  const doneKey = S.jobs.filter((j) => j.state === 'done' || j.state === 'error').map((j) => j.id).join();
+  if (doneKey !== lastDone) { lastDone = doneKey; if (selected) renderDetail(); }
+}, 3000);
+refresh().then(() => {
+  const [repo, exercise, t] = decodeURIComponent(location.hash.slice(1)).split('|');
+  if (repo && exercise && S.exercises.some((e) => e.id === exercise)) select(repo, exercise, t || 'tests');
+});
+</script>
+</body>
+</html>

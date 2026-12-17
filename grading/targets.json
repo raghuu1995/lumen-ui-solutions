@@ -12,6 +12,12 @@
     "ex/T16-ex1": "t16-ex1",
     "ex/T16-ex2": "t16-ex2",
     "ex/T16-ex3": "t16-ex3",
-    "ex/T16-ex5": "t16-ex3"
-  }
+    "ex/T16-ex5": "t16-ex3",
+    "ex/T17-ex1": "t17-ex1",
+    "ex/T17-ex2": "t17-ex2",
+    "ex/T17-ex3": "t17-ex3",
+    "ex/T17-ex5": "t17-ex3"
+  },
+  "releasedTwists": [],
+  "_twists": "Add 't17-ex2' to releasedTwists (and push) when you announce the Day 17 twist; from then on step 5 is graded."
 }

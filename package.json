@@ -1,0 +1,10 @@
+{
+  "name": "lumen-ui-solutions",
+  "private": true,
+  "description": "TRAINERS ONLY: reference solutions, hidden tests and the grading dashboard for lumen-ui",
+  "scripts": {
+    "dashboard": "node dashboard/server.mjs",
+    "grade": "bash grading/run.sh"
+  },
+  "engines": { "node": ">=20" }
+}

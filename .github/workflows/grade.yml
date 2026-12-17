@@ -3,7 +3,8 @@
 #
 # Secrets (repo settings > Secrets and variables > Actions):
 #   READ_TOKEN    fine-grained token, read-only "Contents" on the pair repos (only needed if they are private)
-#   STATUS_TOKEN  fine-grained token, read/write "Commit statuses" on the pair repos (optional: posts a check on each branch)
+#   STATUS_TOKEN  fine-grained token on the pair repos with "Commit statuses: read and write" and "Contents: read and write"
+#                 (optional: posts a tick and a full report comment on each graded commit, and skips commits already graded)
 name: Grade exercises
 
 on:
@@ -15,6 +16,13 @@ on:
       branch:
         description: "Only this branch, e.g. ex/T16-ex1. Empty = all exercise branches"
         required: false
+      exercise:
+        description: "Grade the branch as this exercise (t16-ex1 ... t17-ex3). Needed when the branch name is not in targets.json"
+        required: false
+      force:
+        description: "Grade again even if the commit already has a result"
+        type: boolean
+        default: false
   schedule:
     # Every 30 minutes, 09:00-18:30 IST (03:30-13:00 UTC), Monday to Friday
     - cron: "*/30 3-13 * * 1-5"
@@ -32,8 +40,11 @@ jobs:
       - id: find
         env:
           READ_TOKEN: ${{ secrets.READ_TOKEN }}
+          STATUS_TOKEN: ${{ secrets.STATUS_TOKEN }}
           ONLY_REPO: ${{ inputs.repo }}
           ONLY_BRANCH: ${{ inputs.branch }}
+          EXERCISE: ${{ inputs.exercise }}
+          FORCE: ${{ inputs.force }}
         run: node grading/tools/discover.mjs >> "$GITHUB_OUTPUT"
 
   grade:
@@ -68,6 +79,8 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Grade
         id: grade
+        env:
+          RELEASE_TWIST: ""
         run: |
           set +e
           solutions/grading/run.sh "${{ matrix.exercise }}" target results
@@ -79,8 +92,8 @@ jobs:
           mkdir -p out
           cp results/*.md out/ 2>/dev/null || true
           jq -n --arg repo "${{ matrix.repo }}" --arg branch "${{ matrix.branch }}" --arg sha "${{ matrix.sha }}" \
-                --arg exercise "${{ matrix.exercise }}" --arg exit "${{ steps.grade.outputs.exit }}" \
-                '{repo:$repo, branch:$branch, sha:$sha, exercise:$exercise, passed:($exit=="0")}' > out/result.json
+                --arg exercise "${{ matrix.exercise }}" --arg context "${{ matrix.context }}" --arg exit "${{ steps.grade.outputs.exit }}" \
+                '{repo:$repo, branch:$branch, sha:$sha, exercise:$exercise, context:$context, passed:($exit=="0")}' > out/result.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
